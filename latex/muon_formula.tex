@@ -1,0 +1,109 @@
+\documentclass{article}
+\usepackage{amsmath,amssymb,bm}
+\usepackage[margin=1in]{geometry}
+\DeclareMathOperator{\msign}{msign}
+\DeclareMathOperator{\NS}{NS}
+\newcommand{\T}{\top}
+
+\begin{document}
+
+\section*{Muon: MomentUm Orthogonalized by Newton--Schulz}
+
+\textbf{Scope.} Muon applies to 2D weight matrices $\bm W \in \ \mathbb{R}^{A \times B}$
+in hidden layers (conv filters are flattened to 2D). Embeddings, the output head,
+biases and gains are optimised with AdamW.
+
+\subsection*{1. Gradient and momentum}
+\begin{align}
+\bm G_t &= \nabla_{\bm W}\,\mathcal{L}(\bm W_t) \\
+\bm M_{t+1} &= \mu\,\bm M_t + \bm G_t, \qquad \bm M_0 = \bm 0
+\end{align}
+Nesterov variant (the default):
+\begin{equation}
+\tilde{\bm M}_{t+1} = \bm G_t + \mu\,\bm M_{t+1}
+\end{equation}
+Typical value: $\mu = 0.95$. There is no second moment and no bias correction.
+
+\subsection*{2. Orthogonalisation}
+Let $\tilde{\bm M} = \bm U \bm\Sigma \bm V^\T$ be the reduced SVD. The ideal update
+is the orthogonal polar factor (the ``matrix sign''):
+\begin{equation}
+\msign(\tilde{\bm M}) = \bm U \bm V^\T
+\end{equation}
+This keeps the singular vectors and sets every nonzero singular value to $1$.
+In practice it is approximated as
+\begin{equation}
+\bm O_{t+1} = \NS_5\!\big(\tilde{\bm M}_{t+1}\big) \approx \bm U \bm V^\T
+\end{equation}
+
+\subsection*{3. Newton--Schulz iteration ($\NS_5$)}
+Normalise so that all singular values lie in $[0,1]$:
+\begin{equation}
+\bm X_0 = \frac{\tilde{\bm M}}{\lVert \tilde{\bm M} \rVert_F + \epsilon},
+\qquad \epsilon \approx 10^{-7}
+\end{equation}
+If $A > B$, iterate on $\bm X^\T$ instead, so that $\bm X\bm X^\T$ is the smaller
+Gram matrix. Then, for $k = 0,\dots,4$:
+\begin{align}
+\bm S_k &= \bm X_k \bm X_k^\T \\
+\bm X_{k+1} &= a\,\bm X_k + \big(b\,\bm S_k + c\,\bm S_k^2\big)\bm X_k
+\end{align}
+with
+\begin{equation}
+(a,\,b,\,c) = (3.4445,\; -4.7750,\; 2.0315)
+\end{equation}
+Each step applies an odd quintic to every singular value independently,
+leaving the singular vectors unchanged:
+\begin{equation}
+\sigma \;\mapsto\; \varphi(\sigma) = a\,\sigma + b\,\sigma^3 + c\,\sigma^5
+\end{equation}
+\begin{equation}
+\bm X_5 = \bm U\,\varphi^{\circ 5}(\bm\Sigma)\,\bm V^\T,
+\qquad \varphi^{\circ 5}(\sigma) \in [\approx 0.7,\ \approx 1.2]
+\;\;\text{for } \sigma \in (0,1]
+\end{equation}
+The coefficients make $\varphi'(0) = a$ large, so small singular values grow
+quickly. The trade-off is that the iteration does not converge exactly to $1$.
+The iteration runs stably in bfloat16.
+
+\subsection*{4. Weight update}
+\begin{equation}
+\bm W_{t+1} = \bm W_t - \eta\, s(A,B)\, \bm O_{t+1}
+\end{equation}
+Common shape-dependent scale factors:
+\begin{align}
+s(A,B) &= \sqrt{\max\!\left(1,\, A/B\right)} && \text{(Jordan et al.)} \\
+s(A,B) &= 0.2\,\sqrt{\max(A,B)} && \text{(Moonshot; matches AdamW update RMS)}
+\end{align}
+
+\subsection*{5. With decoupled weight decay}
+\begin{equation}
+\bm W_{t+1} = (1 - \eta\lambda)\,\bm W_t - \eta\, s(A,B)\, \bm O_{t+1}
+\end{equation}
+
+\subsection*{6. Interpretation: steepest descent under the spectral norm}
+\begin{equation}
+\bm U \bm V^\T = \arg\max_{\lVert \bm O \rVert_{2} \le 1}
+\;\langle \tilde{\bm M}, \bm O \rangle_F,
+\qquad
+\langle \tilde{\bm M}, \bm U\bm V^\T \rangle_F = \lVert \tilde{\bm M} \rVert_{*}
+\end{equation}
+So Muon takes the largest step allowed by the spectral-norm constraint along the
+momentum direction. Every direction moves the same amount, so a few dominant
+directions can't swamp the rest.
+
+\subsection*{Full algorithm}
+\begin{align*}
+&\bm G_t = \nabla_{\bm W}\mathcal{L}(\bm W_t) \\
+&\bm M_{t+1} = \mu \bm M_t + \bm G_t \\
+&\tilde{\bm M}_{t+1} = \bm G_t + \mu \bm M_{t+1} \\
+&\bm O_{t+1} = \NS_5(\tilde{\bm M}_{t+1}) \\
+&\bm W_{t+1} = (1-\eta\lambda)\bm W_t - \eta\, s(A,B)\,\bm O_{t+1}
+\end{align*}
+
+\bigskip
+\noindent\small
+K.~Jordan et al.\ (2024), \emph{Muon: An optimizer for hidden layers in neural networks}.\\
+J.~Liu et al.\ (2025), \emph{Muon is Scalable for LLM Training} (Moonshot AI).
+
+\end{document}

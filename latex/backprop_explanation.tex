@@ -14,7 +14,6 @@ The goal: finding $\frac{\partial \mathcal{L}}{\partial w^{l}_{jk}}$ and $\frac{
 
 Now that we know the notation, why is it that knowing these partial derivatives helps in training a model? Well, upon finding these values, we would update each weight by subtracting its derivative: \[w^{l}_{jk} \leftarrow w^{l}_{jk} - \frac{\partial \mathcal{L}}{\partial w^{l}_{jk}}\]
 Same thing goes for the bias: $b^l_j \leftarrow b^l_j - \frac{\partial \mathcal{L}}{\partial b^{l}_{j}}$.
-And this makes sense: going with a hills analogy, we find wherever the hill is pointing up, and then we go the opposite way.
 
 \subsection*{Learning rate}
 Just these equations, however, are imperfect. We wouldn't just subtract the whole derivative, as the derivative at that point may be extreme but not necessarily indicative of the magnitude of the required step to minimize loss: an example would be to try to find the minimum value of the simple function $y = x^2$. At $x = 10$ the derivative is 20, so $x \leftarrow 10 - 20 = -10$. There the derivative is $-20$, so $x \leftarrow -10 + 20 = 10$, and we bounce forever. With $\eta = 0.1$ instead, $x \leftarrow 10 - 0.1 \cdot 20 = 8$, then $6.4$, then $5.12$, and so on, steadily approaching 0. This $\eta$ is the learning rate: set too high and a model may swing around nonsensical values forever, set too low and gradient descent will crawl on for far too long.
